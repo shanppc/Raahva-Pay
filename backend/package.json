@@ -4,7 +4,7 @@
   "description": "Raahva Pay backend",
   "license": "ISC",
   "author": "Zeeshan",
-  "type": "commonjs",
+  "type": "module",
   "main": "index.js",
   "scripts": {
     "test": "node --test",
