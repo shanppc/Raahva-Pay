@@ -17,7 +17,10 @@ const envSchema = z.object({
             (value) => value.startsWith("postgresql://") ||
                        value.startsWith("postgres://"),
             "DATABASE_URL must be a PostgreSQL connection URL"
-        )
+        ),
+    JWT_SECRET: z.string()
+        .min(32, "JWT secret >= 32 characters")   
+
 });
 
 const result = envSchema.safeParse(process.env);
