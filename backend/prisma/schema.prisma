@@ -1,7 +1,258 @@
 generator client {
-  provider = "prisma-client-js"
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
 }
 
 datasource db {
   provider = "postgresql"
+}
+
+// -------------------------
+// ENUMS
+// -------------------------
+
+enum RampType {
+  ON_RAMP
+  OFF_RAMP
+}
+
+enum RampStatus {
+  QUOTE_CREATED
+  FUNDED
+  PROOF_SUBMITTED
+  SETTLED
+  REFUNDED
+  EXPIRED
+}
+
+enum ProofStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+  CONSUMED
+}
+
+enum ProofSource {
+  CUSTOMER
+  BANK
+}
+
+enum BankOperationType {
+  DEPOSIT
+  PAYOUT
+}
+
+enum BankOperationStatus {
+  INITIATED
+  PROCESSING
+  SUCCEEDED
+  FAILED
+}
+
+enum BlockchainOperationType {
+  CREATE_QUOTE
+  FUND_OFF_RAMP
+  SUBMIT_ON_RAMP_PROOF
+  SETTLE_ON_RAMP
+  SETTLE_OFF_RAMP
+  REFUND_OFF_RAMP
+  EXPIRE_QUOTE
+  EXTEND_ON_RAMP
+  SUPPLY_LIQUIDITY
+  WITHDRAW_FEES
+}
+
+enum BlockchainOperationStatus {
+  PENDING
+  SUBMITTED
+  CONFIRMED
+  FAILED
+}
+
+// -------------------------
+// USER
+// -------------------------
+
+model User {
+  id            String @id @default(cuid())
+  walletAddress String @unique @db.VarChar(42)
+
+  // Wallet authentication
+  nonce          String?
+  nonceExpiresAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  rampRequests RampRequest[]
+}
+
+// -------------------------
+// RAMP REQUEST
+// -------------------------
+
+model RampRequest {
+  id String @id @default(cuid())
+
+  // Customer
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  // On-chain identity
+  onChainQuoteId  Decimal @db.Decimal(78, 0)
+  chainId         BigInt
+  contractAddress String  @db.VarChar(42)
+
+  // Quote information
+  rampType RampType
+  status   RampStatus @default(QUOTE_CREATED)
+
+  // Solidity uint256 values
+  pkrAmount    Decimal @db.Decimal(78, 0)
+  usdcAmount   Decimal @db.Decimal(78, 0)
+  fee          Decimal @db.Decimal(78, 0)
+  exchangeRate Decimal @db.Decimal(78, 0)
+
+  // Solidity uint16 and uint8 values
+  feeRate        Int @db.SmallInt
+  extensionCount Int @default(0) @db.SmallInt
+
+  // Quote lifecycle
+  expireAt           DateTime
+  settlementDeadline DateTime?
+  quotedAt           DateTime
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Related operations
+  proof                PaymentProof?
+  bankOperations       BankOperation[]
+  blockchainOperations BlockchainOperation[]
+  operatorActions      OperatorAction[]
+
+  // A quote ID is unique within a contract deployment.
+  @@unique([chainId, contractAddress, onChainQuoteId])
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+  @@index([rampType, status])
+}
+
+// -------------------------
+// PAYMENT PROOF
+// -------------------------
+
+model PaymentProof {
+  id String @id @default(cuid())
+
+  rampRequestId String      @unique
+  rampRequest   RampRequest @relation(fields: [rampRequestId], references: [id], onDelete: Restrict)
+
+  // OnRamp: customer-submitted proof
+  // OffRamp: bank payout transaction proof
+  source   ProofSource
+  rampType RampType
+
+  // keccak256 hash of bank transaction ID
+  bankTxIdHash String @db.VarChar(66)
+
+  status ProofStatus @default(PENDING)
+
+  submittedAt     DateTime  @default(now())
+  verifiedAt      DateTime?
+  verifiedBy      String?   @db.VarChar(42)
+  rejectionReason String?   @db.Text
+
+  // Optional link to the corresponding ZBL operation
+  bankOperationId String?        @unique
+  bankOperation   BankOperation? @relation(fields: [bankOperationId], references: [id], onDelete: Restrict)
+
+  // Contract has separate OnRamp and OffRamp registries.
+  @@unique([rampType, bankTxIdHash])
+  @@index([status, submittedAt])
+}
+
+// -------------------------
+// BANK OPERATION
+// -------------------------
+
+model BankOperation {
+  id String @id @default(cuid())
+
+  rampRequestId String
+  rampRequest   RampRequest @relation(fields: [rampRequestId], references: [id], onDelete: Restrict)
+
+  type   BankOperationType
+  status BankOperationStatus @default(INITIATED)
+
+  // ZBL API integration
+  idempotencyKey String  @unique
+  zblReference   String? @unique
+
+  amountPkr Decimal @db.Decimal(78, 0)
+  failureReason String? @db.Text
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  paymentProof PaymentProof?
+
+  @@index([rampRequestId])
+  @@index([status, createdAt])
+}
+
+// -------------------------
+// BLOCKCHAIN OPERATION
+// -------------------------
+
+model BlockchainOperation {
+  id String @id @default(cuid())
+
+  // Nullable because some operations,
+  // such as supplying liquidity, aren't tied to a quote.
+  rampRequestId String?
+  rampRequest   RampRequest? @relation(fields: [rampRequestId], references: [id], onDelete: Restrict)
+
+  type   BlockchainOperationType
+  status BlockchainOperationStatus @default(PENDING)
+
+  chainId         BigInt
+  contractAddress String @db.VarChar(42)
+
+  txHash      String? @db.VarChar(66)
+  blockNumber BigInt?
+
+  fromAddress String? @db.VarChar(42)
+  toAddress   String? @db.VarChar(42)
+
+  submittedAt   DateTime?
+  confirmedAt   DateTime?
+  failureReason String?   @db.Text
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([chainId, txHash])
+  @@index([rampRequestId])
+  @@index([chainId, status])
+}
+
+// -------------------------
+// OPERATOR ACTION
+// -------------------------
+
+model OperatorAction {
+  id String @id @default(cuid())
+
+  rampRequestId String
+  rampRequest   RampRequest @relation(fields: [rampRequestId], references: [id], onDelete: Restrict)
+
+  operatorAddress String  @db.VarChar(42)
+  action          String  @db.VarChar(50)
+  reason          String? @db.Text
+  metadata        Json?
+
+  createdAt DateTime @default(now())
+
+  @@index([rampRequestId, createdAt])
 }
