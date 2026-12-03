@@ -178,7 +178,8 @@ contract RaahvaPay is Pausable, Ownable, EIP712{
      address indexed signer
     );
     event RefundIssued(
-     address indexed user, 
+     address indexed user,
+     uint256 indexed quoteId,
      uint256 refundAmount
     );
     event FeeWithdrawn(
@@ -437,7 +438,7 @@ contract RaahvaPay is Pausable, Ownable, EIP712{
         (bool ok,) = quote.user.call{value: quote.usdcAmount}("");
         if(!ok){revert TransferFailed();}
 
-        emit RefundIssued(msg.sender, quote.usdcAmount);
+        emit RefundIssued(msg.sender, _quoteId , quote.usdcAmount);
     } 
 
     function supplyLiquidity() external payable {
