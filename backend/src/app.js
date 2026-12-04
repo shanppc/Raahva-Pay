@@ -17,7 +17,7 @@ app.use(express.json());
 
 // Routes
 app.use("/api/v1", healthRouter);
-app.use("/api/v1", authRoutes)
+app.use("/api/v1/auth", authRoutes)
 
 // Error handling (keep these last)
 app.use(notFound);

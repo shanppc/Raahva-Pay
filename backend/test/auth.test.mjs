@@ -1,9 +1,9 @@
 import { Wallet } from "ethers";
 
 const BASE_URL = "http://localhost:3000";
-const PRIVATE_KEY = "pk";
+//const PRIVATE_KEY = process.env.PRIVATE_KEY;
 
-const wallet = new Wallet(PRIVATE_KEY);
+const wallet = new Wallet(process.env.PRIVATE_KEY);
 const walletAddress = wallet.address;
 
 function createAuthMessage(addr, nonce) {
@@ -15,7 +15,7 @@ function createAuthMessage(addr, nonce) {
 
 async function run() {
   // Step 1: Request nonce
-  const nonceRes = await fetch(`${BASE_URL}/api/v1/nonce`, {
+  const nonceRes = await fetch(`${BASE_URL}/api/v1/auth/nonce`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ walletAddress }),
@@ -34,7 +34,7 @@ async function run() {
   console.log("Signature:", signature);
 
   // Step 3: Verify signature
-  const verifyRes = await fetch(`${BASE_URL}/api/v1/verify`, {
+  const verifyRes = await fetch(`${BASE_URL}/api/v1/auth/verify`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({

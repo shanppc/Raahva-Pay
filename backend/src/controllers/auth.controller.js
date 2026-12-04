@@ -1,6 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { getAddress, verifyMessage } from "ethers";
 import { prisma } from "../config/database.js";
+import jwt from "jsonwebtoken";
+import {env} from "../config/env.js"
 
 const NONCE_TTL_MS = 15 * 60 * 1000;
 
@@ -191,15 +193,56 @@ export async function verifySignature(req, res, next) {
     }
 
 
-    // Signature successfully verified
+const token = jwt.sign(
+  {},
+  env.JWT_SECRET,
+  {
+    subject: user.id,
+    expiresIn: "1h",
+    algorithm: "HS256",
+    issuer: "raahva-pay",
+    audience: "raahva-pay-api",
+  }
+);
+
+return res.status(200).json({
+  message: "Wallet signature verified successfully",
+  authenticated: true,
+  walletAddress: user.walletAddress,
+  token,
+});
+
+  } catch (err) {
+    return next(err);
+  }
+}
+
+export async function getMe(req, res, next) {
+  try {
+    const user = await prisma.user.findUnique({
+      where: {
+        id: req.auth.userId,
+      },
+      select: {
+        id: true,
+        walletAddress: true,
+        createdAt: true,
+      },
+    });
+
+    if (!user) {
+      return res.status(404).json({
+        error: "User not found",
+      });
+    }
 
     return res.status(200).json({
-      message: "Wallet signature verified successfully",
       authenticated: true,
-      walletAddress: user.walletAddress,
+      user,
     });
 
   } catch (err) {
     return next(err);
   }
 }
+
