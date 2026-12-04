@@ -19,7 +19,17 @@ const envSchema = z.object({
             "DATABASE_URL must be a PostgreSQL connection URL"
         ),
     JWT_SECRET: z.string()
-        .min(32, "JWT secret >= 32 characters")   
+        .min(32, "JWT secret >= 32 characters"),
+
+    ARC_RPC_URL: z.string()
+        .min(1, "RPC URL is required"),
+
+    ARC_CHAIN_ID: z.coerce.number()
+        .int()
+        .min(1)
+        .default(5042002),
+    
+        
 
 });
 
