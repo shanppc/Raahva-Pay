@@ -28,6 +28,12 @@ const envSchema = z.object({
         .int()
         .min(1)
         .default(5042002),
+
+    RAAHVA_PAY_ADDRESS: z.string()
+        .min(1, "Address is required"),
+        
+    RATE_ORACLE_ADDRESS: z.string()
+        .min(1, "Rate Oracle address is required"),
     
         
 
