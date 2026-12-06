@@ -188,7 +188,7 @@ model BankOperation {
   idempotencyKey String  @unique
   zblReference   String? @unique
 
-  amountPkr Decimal @db.Decimal(78, 0)
+  amountPkr     Decimal @db.Decimal(78, 0)
   failureReason String? @db.Text
 
   createdAt DateTime @default(now())
@@ -254,4 +254,17 @@ model OperatorAction {
   createdAt DateTime @default(now())
 
   @@index([rampRequestId, createdAt])
+}
+
+model BlockchainSyncState {
+  id                     String  @id @default(cuid())
+  chainId                BigInt
+  contractAddress        String  @db.VarChar(42)
+  nextBlockToProcess     BigInt
+  lastProcessedBlockHash String? @db.VarChar(66)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([chainId, contractAddress])
 }
