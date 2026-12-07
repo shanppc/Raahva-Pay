@@ -1,5 +1,6 @@
 import { prisma } from "../../config/database.js";
 import { provider } from "../../config/blockchain.js";
+import { env } from "../../config/env.js";
 import { getHistoricalEvents } from "./event-listener.service.js";
 import {
     prepareEvents,
@@ -33,18 +34,15 @@ export async function syncInit(chainId, contractAddress) {
 // Recover and synchronize historical events
 export async function syncHistoricalEvents({
     chainId,
-    contractAddress,
-    processEvents
+    checkpointContractAddress,
+    maxBatches = Infinity
 }) {
-    if (typeof processEvents !== "function") {
-        throw new Error("An event processing function is required");
-    }
 
     const checkpoint = await prisma.blockchainSyncState.findUnique({
         where: {
             chainId_contractAddress: {
                 chainId: BigInt(chainId),
-                contractAddress
+                contractAddress: checkpointContractAddress
             }
         }
     });
@@ -81,6 +79,8 @@ export async function syncHistoricalEvents({
     let fromBlock = checkpoint.nextBlockToProcess;
     let processedEvents = 0;
 
+    let batchesProcessed = 0;
+
     // Recover events in batches
     while (fromBlock <= safeHead) {
 
@@ -110,16 +110,16 @@ export async function syncHistoricalEvents({
         // Update business records and checkpoint atomically
         await prisma.$transaction(async (tx) => {
 
-        await processEvents(preparedEvents, tx, {
-            chainId: BigInt(chainId),
-            contractAddress
-        });
+            await processEvents(preparedEvents, tx, {
+                chainId: BigInt(chainId),
+                contractAddress: env.RAAHVA_PAY_ADDRESS
+            });
 
             await tx.blockchainSyncState.update({
                 where: {
                     chainId_contractAddress: {
                         chainId: BigInt(chainId),
-                        contractAddress
+                        contractAddress: checkpointContractAddress
                     }
                 },
                 data: {
@@ -136,6 +136,12 @@ export async function syncHistoricalEvents({
         );
 
         fromBlock = toBlock + 1n;
+
+        batchesProcessed++;
+
+        if (batchesProcessed >= maxBatches) {
+            break;
+        }
     }
 
     return {

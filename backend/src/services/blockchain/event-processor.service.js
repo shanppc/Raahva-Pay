@@ -6,10 +6,6 @@ function toDate(timestamp) {
     return new Date(Number(timestamp) * 1000);
 }
 
-// Zero timestamp means no settlement deadline
-function toNullableDate(timestamp) {
-    return BigInt(timestamp) === 0n ? null : toDate(timestamp);
-}
 
 // Convert Solidity RampType enum into Prisma enum
 function mapRampType(value) {
@@ -55,11 +51,6 @@ async function handleQuoteCreated(event, tx, chainId, contractAddress) {
         throw new Error(`User not found for wallet ${user}`);
     }
 
-
-    if (!block) {
-        throw new Error(`Block ${event.blockNumber} not found`);
-    }
-
     const mappedRampType = mapRampType(rampType);
 
     await tx.rampRequest.upsert({
@@ -88,10 +79,10 @@ async function handleQuoteCreated(event, tx, chainId, contractAddress) {
             exchangeRate: event.quoteData.exchangeRate.toString(),
             feeRate: Number(event.quoteData.feeRate),
 
-            extensionCount: Number(event.quoteData.extensionCount),
+            extensionCount: 0,
 
             expireAt: toDate(event.quoteData.expireAt),
-            settlementDeadline: toNullableDate(event.quoteData.settlementDeadline),
+            settlementDeadline: null,
 
             quotedAt: event.quotedAt
         }
@@ -107,7 +98,8 @@ async function handleQuoteFunded(event, tx, chainId, contractAddress) {
             chainId,
             contractAddress,
             onChainQuoteId: quoteId.toString(),
-            status: "QUOTE_CREATED"
+            status: "QUOTE_CREATED",
+            rampType: "OFF_RAMP"
         },
         data: {
             status: "FUNDED"
@@ -162,17 +154,26 @@ async function handleSettlement(event, tx, chainId, contractAddress) {
         quoteId
     );
 
-    await tx.rampRequest.updateMany({
+    const expectedStatus =
+        event.eventName === "OnRampSettled"
+            ? "PROOF_SUBMITTED"
+            : "FUNDED";
+
+    const result = await tx.rampRequest.updateMany({
         where: {
             id: rampRequest.id,
-            status: {
-                in: ["FUNDED", "PROOF_SUBMITTED"]
-            }
+            status: expectedStatus
         },
         data: {
             status: "SETTLED"
         }
     });
+
+    if (result.count !== 1) {
+        throw new Error(
+            `Unexpected status for quote ${quoteId}`
+        );
+    }
 
     // The corresponding proof has now been consumed
     await tx.paymentProof.updateMany({
