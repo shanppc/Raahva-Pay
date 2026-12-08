@@ -68,6 +68,13 @@ enum BlockchainOperationStatus {
   FAILED
 }
 
+enum EventStatus {
+  PENDING
+  PROCESSING
+  PROCESSED
+  FAILED
+}
+
 // -------------------------
 // USER
 // -------------------------
@@ -267,4 +274,39 @@ model BlockchainSyncState {
   updatedAt DateTime @updatedAt
 
   @@unique([chainId, contractAddress])
+}
+
+model BlockchainEvent {
+  id String @id @default(cuid())
+
+  // Event identity
+  chainId         BigInt
+  contractAddress String @db.VarChar(42)
+  transactionHash String @db.VarChar(66)
+  logIndex        Int
+
+  // Blockchain information
+  blockNumber BigInt
+  blockHash   String @db.VarChar(66)
+
+  // Event information
+  eventName String @db.VarChar(100)
+  eventData Json
+
+  // Processing lifecycle
+  status      EventStatus @default(PENDING)
+  attempts    Int         @default(0)
+  lastError   String?     @db.Text
+  nextRetryAt DateTime?
+  processedAt DateTime?
+
+  // Reorganization handling
+  removed Boolean @default(false)
+
+  receivedAt DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([chainId, contractAddress, transactionHash, logIndex])
+  @@index([status, nextRetryAt])
+  @@index([blockNumber])
 }
