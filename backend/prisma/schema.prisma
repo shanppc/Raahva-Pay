@@ -294,11 +294,12 @@ model BlockchainEvent {
   eventData Json
 
   // Processing lifecycle
-  status      EventStatus @default(PENDING)
-  attempts    Int         @default(0)
-  lastError   String?     @db.Text
-  nextRetryAt DateTime?
-  processedAt DateTime?
+  status              EventStatus @default(PENDING)
+  attempts            Int         @default(0)
+  lastError           String?     @db.Text
+  nextRetryAt         DateTime?
+  processedAt         DateTime?
+  processingStartedAt DateTime?
 
   // Reorganization handling
   removed Boolean @default(false)

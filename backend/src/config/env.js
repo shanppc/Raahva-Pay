@@ -34,6 +34,8 @@ const envSchema = z.object({
         
     RATE_ORACLE_ADDRESS: z.string()
         .min(1, "Rate Oracle address is required"),
+    ALCHEMY_WEBHOOK_SIGNING_KEY: z.string()
+        .min(1, "Alchemy webhook signing key is required"),
     
         
 
