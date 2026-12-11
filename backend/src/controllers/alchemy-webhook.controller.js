@@ -1,6 +1,6 @@
 import { env } from "../config/env.js";
-import { decodeEvent } from "../services/blockchain/event-decoder.service.js";
-import prisma from "../config/database.js";
+import decodeEvent  from "../services/blockchain/event-decoder.service.js";
+import {prisma} from "../config/database.js";
 
 export async function receiveAlchemyWebhook(req, res, next) {
     try {
