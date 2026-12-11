@@ -14,7 +14,7 @@ function formatArgValue(value) {
   return value;
 }
 
-export function decodeEvent(rawLog) {
+export default function decodeEvent(rawLog) {
   if (!rawLog || typeof rawLog !== "object") {
     throw new Error("Invalid log: expected an object with { topics, data }");
   }
@@ -44,21 +44,21 @@ export function decodeEvent(rawLog) {
       eventData[paramName] = formatArgValue(parsedLog.args[index]);
     });
 
-    console.log({
+    return{
       eventName: parsedLog.name,
       eventData,
-    });
+    };
   } catch (error) {
     throw new Error(`Failed to decode blockchain log: ${error.message}`);
   }
 }
 
 // for testing
-const sampleLog = {
+/*const sampleLog = {
   topics: [
     "0xa74d8858f979f60ac0287afa2d288438cb6863a2f46e6a2c1f70c9c311e163cc"
   ],
   data: "0x0000000000000000000000000000000000000000000000000000000000000001",
 };
 
-decodeEvent(sampleLog); 
+decodeEvent(sampleLog); */
