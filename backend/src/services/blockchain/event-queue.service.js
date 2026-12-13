@@ -1,12 +1,10 @@
 const queue = [];
 const queuedIds = new Set();
+const waiters = [];
 
 export function enqueue(eventId) {
     if(typeof eventId !== "string") {
         throw new Error ("invalid event id");
-    }
-    if (typeof eventId !== "string" || !eventId.trim()) {
-        throw new Error("Invalid event ID");
     }
     const isExist = queuedIds.has(eventId);
 
@@ -15,7 +13,13 @@ export function enqueue(eventId) {
     }
     queuedIds.add(eventId);
     
-    queue.push(eventId)
+    queue.push(eventId);
+
+    const waiter = waiters.shift();
+
+    if (waiter) {
+        waiter(queue.shift());
+    }
 }
 
 export function dequeue() {
@@ -29,4 +33,15 @@ export function complete(eventId) {
 
 export function size() {
     return queue.length;
+}
+
+
+export function waitForEvent() {
+    if (queue.length > 0) {
+        return Promise.resolve(queue.shift());
+    }
+
+    return new Promise((resolve) => {
+        waiters.push(resolve);
+    });
 }
