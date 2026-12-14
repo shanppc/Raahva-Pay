@@ -1,6 +1,7 @@
 import { env } from "../config/env.js";
 import decodeEvent  from "../services/blockchain/event-decoder.service.js";
 import {prisma} from "../config/database.js";
+import { enqueue } from "../services/blockchain/event-queue.service.js";
 
 export async function receiveAlchemyWebhook(req, res, next) {
     try {
@@ -79,19 +80,25 @@ export async function receiveAlchemyWebhook(req, res, next) {
             });
         }
 
-        const result =
+        const insertedEvents =
             eventsToCreate.length > 0
-                ? await prisma.blockchainEvent.createMany({
-                      data: eventsToCreate,
-                      skipDuplicates: true,
-                  })
-                : { count: 0 };
+            ? await prisma.blockchainEvent.createManyAndReturn({
+                data: eventsToCreate,
+                skipDuplicates: true,
+                select: {
+                id: true
+              }
+            }):[];
+
+        for (const event of insertedEvents) {
+            enqueue(event.id);
+        }
 
         return res.status(200).json({
             status: "success",
             matchedLogsCount: matchingLogs.length,
             skippedUnknownCount,
-            insertedCount: result.count,
+            insertedCount: insertedEvents.length,
             blockNumber: blockNumber.toString(),
             blockHash,
         });

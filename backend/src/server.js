@@ -1,6 +1,7 @@
 import app from "./app.js";
 import { prisma } from "./config/database.js";
 import { env } from "./config/env.js";
+import { startEventWorker } from "./services/blockchain/event-worker.service.js";
 
 let server;
 let isShuttingDown = false;
@@ -11,6 +12,9 @@ async function startServer() {
         server = app.listen(env.PORT, () => {
             console.log(`Raahva Pay API running on port ${env.PORT}`);
         });
+
+        // Start the worker
+        startEventWorker();
 
     } catch (error) {
         console.error("Server startup failed:", error.message);
