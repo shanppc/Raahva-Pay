@@ -297,15 +297,15 @@ model BlockchainEvent {
   status              EventStatus @default(PENDING)
   attempts            Int         @default(0)
   lastError           String?     @db.Text
-  nextRetryAt         DateTime?
-  processedAt         DateTime?
-  processingStartedAt DateTime?
+  nextRetryAt         DateTime? @db.Timestamptz(3)
+  processedAt         DateTime? @db.Timestamptz(3)
+  processingStartedAt DateTime? @db.Timestamptz(3)
 
   // Reorganization handling
   removed Boolean @default(false)
 
-  receivedAt DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  receivedAt          DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime  @updatedAt @db.Timestamptz(3)
 
   @@unique([chainId, contractAddress, transactionHash, logIndex])
   @@index([status, nextRetryAt])
