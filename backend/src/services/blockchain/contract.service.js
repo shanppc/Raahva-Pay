@@ -1,4 +1,5 @@
 import { raahvaPayContract } from "../../config/contracts.js";
+import { rateOracleContract } from "../../config/contracts.js";
 
 const STATUS_MAP = {
   0: "QuoteCreated",
@@ -72,4 +73,10 @@ export async function isPaused() {
     const paused = await raahvaPayContract.paused();
 
     return( paused);
+}
+
+export async function getUsdcRate() {
+  const rate = await rateOracleContract.getUsdcRate();
+
+  return rate;
 }
