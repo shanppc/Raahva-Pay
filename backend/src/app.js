@@ -6,6 +6,7 @@ import cors from "cors";
 import healthRouter from "./routes/health.routes.js";
 import authRoutes from "./routes/auth.routes.js";
 import webhookRoutes from "./routes/webhook.routes.js";
+import quoteRoutes from "./routes/quote.routes.js";
 
 import notFound from "./middlewares/notFound.middleware.js";
 import errorHandler from "./middlewares/error.middleware.js";
@@ -28,6 +29,7 @@ app.use(express.json());
 app.use("/api/v1", healthRouter);
 app.use("/api/v1/auth", authRoutes)
 app.use("/api/v1/webhooks", webhookRoutes);
+app.use("/api/quotes", quoteRoutes);
 
 // Error handling (keep these last)
 app.use(notFound);
