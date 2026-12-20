@@ -10,16 +10,29 @@ const MIN_USDC_AMOUNT = 5n * USDC_PRECISION;
 const MIN_EXCHANGE_RATE = 100n * RATE_PRECISION;
 const MAX_EXCHANGE_RATE = 1000n * RATE_PRECISION;
 
-// Validate and convert a positive integer string
-function parsePositiveInteger(value, fieldName) {
-    if (
-        typeof value !== "string" ||
-        !/^[0-9]+$/.test(value)
-    ) {
-        throw new TypeError(`${fieldName} must be a positive integer string`);
+function formatDebugValue(value) {
+    if (typeof value === "bigint") {
+        return `${value.toString()}n`;
     }
+    return JSON.stringify(value);
+}
 
-    const parsed = BigInt(value);
+function parsePositiveInteger(value, fieldName) {
+    let parsed;
+
+    if (typeof value === "bigint") {
+        parsed = value;
+    } else if (typeof value === "string" && /^[0-9]+$/.test(value)) {
+        parsed = BigInt(value);
+    } else {
+        console.error("[validator]", {
+            fieldName,
+            typeofValue: typeof value,
+            raw: formatDebugValue(value),
+            stack: new Error().stack,
+        });
+        throw new TypeError(`${fieldName} must be a positive integer string or bigint`);
+    }
 
     if (parsed <= 0n) {
         throw new RangeError(`${fieldName} must be greater than zero`);
@@ -28,12 +41,15 @@ function parsePositiveInteger(value, fieldName) {
     return parsed;
 }
 
-// Validate a non-negative integer string.
 function parseNonNegativeInteger(value, fieldName) {
-    if (
-        typeof value !== "string" ||
-        !/^[0-9]+$/.test(value)
-    ) {
+    if (typeof value === "bigint") {
+        if (value < 0n) {
+            throw new RangeError(`${fieldName} must be non-negative`);
+        }
+        return value;
+    }
+
+    if (typeof value !== "string" || !/^[0-9]+$/.test(value)) {
         throw new TypeError(`${fieldName} must be a non-negative integer string`);
     }
 
