@@ -1,9 +1,11 @@
 import { Wallet } from "ethers";
+import "dotenv/config";
+
 
 const BASE_URL = "http://localhost:3000";
-//const PRIVATE_KEY = process.env.PRIVATE_KEY;
+const PRIVATE_KEY = process.env.PRIVATE_KEY;
 
-const wallet = new Wallet(process.env.PRIVATE_KEY);
+const wallet = new Wallet(PRIVATE_KEY);
 const walletAddress = wallet.address;
 
 function createAuthMessage(addr, nonce) {
