@@ -15,8 +15,10 @@ const RAMP_TYPE_MAP = {
   1: "OffRamp",
 };
 
-export async function getQuote(quoteId) {
-  const result = await raahvaPayContract.quotes(quoteId);
+export async function getQuote(quoteId, blockNumber) {
+  const result = await raahvaPayContract.quotes(quoteId, {
+    blockTag: number(blockNumber)
+  });
 
 if (result.usdcAmount === 0n) {
     throw new Error("Quote not available");

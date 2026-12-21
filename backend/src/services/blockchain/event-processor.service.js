@@ -327,7 +327,10 @@ export async function prepareEvents(events) {
             }
 
             const [quote, block] = await Promise.all([
-                getQuote(event.args.quoteId.toString()),
+                getQuote(
+                    event.args.quoteId.toString(),
+                    event.blockNumber
+                ),
                 getBlockCached(Number(event.blockNumber))
             ]);
 
