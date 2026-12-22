@@ -1,5 +1,5 @@
 import { previewQuote } from "../services/quote/quote-preview.service.js";
-import {allQuotes } from "../services/quote/allQuotes.service.js";
+import {allQuotes, quote} from "../services/quote/allQuotes.service.js";
 
 export async function previewQuoteController(req, res, next) {
     try {
@@ -38,5 +38,28 @@ export async function getAllQuotes(req, res, next) {
     }
     catch(error){
         return next(error);
+    }
+}
+
+export async function getQuote(req, res, next) {
+    try {
+        const quoteId = req.params.quoteId;
+
+        const Quote = await quote(req.auth.userId, quoteId);
+
+        if(Quote?.length === 0) {
+           return res.status(404).json({
+                status: "error",
+                message: "quote not available"
+            });
+        }
+
+        res.status(200).json({
+            status: "success",
+            data: Quote
+        });
+
+    }catch(error){
+        next(error);
     }
 }
