@@ -117,7 +117,13 @@ function quoteCreated(quoteId, rampType, overrides = {}) {
     );
 }
 
-function seedRamp(db, { quoteId = 1, rampType = "ON_RAMP", status = "QUOTE_CREATED" } = {}) {
+function seedRamp(db, {
+    quoteId = 1,
+    rampType = "ON_RAMP",
+    status = "QUOTE_CREATED",
+    extensionCount = 0,
+    settlementDeadline = null
+} = {}) {
     const row = {
         id: `ramp-seed-${quoteId}`,
         chainId: BigInt(CHAIN_ID),
@@ -125,9 +131,10 @@ function seedRamp(db, { quoteId = 1, rampType = "ON_RAMP", status = "QUOTE_CREAT
         onChainQuoteId: String(quoteId),
         rampType,
         status,
-        extensionCount: 0,
-        settlementDeadline: null
+        extensionCount,
+        settlementDeadline
     };
+
     db.ramps.push(row);
     return row;
 }
@@ -250,14 +257,109 @@ describe("OnRampSettled", () => {
 });
 
 describe("OffRampSettled", () => {
-    test("moves FUNDED to SETTLED and consumes the proof", async () => {
+    test("moves FUNDED to SETTLED without consuming an on-ramp proof", async () => {
         const { tx, db } = createFakeTx();
         const ramp = seedRamp(db, { rampType: "OFF_RAMP", status: "FUNDED" });
         db.proofs.push({ id: "p1", rampRequestId: ramp.id, status: "PENDING" });
 
         const [result] = await run([ev("OffRampSettled", quoteArgs())], tx);
 
+       assert.equal(db.ramps[0].status, "SETTLED");
+       assert.equal(db.proofs[0].status, "PENDING");
+    });
+});
+
+describe("Settlement events", () => {
+    test("valid OnRampSettled updates status and consumes proof", async () => {
+        const { tx, db } = createFakeTx();
+
+        seedRamp(db, {
+            rampType: "ON_RAMP",
+            status: "PROOF_SUBMITTED"
+        });
+
+        db.proofs.push({
+            id: "proof-1",
+            rampRequestId: "ramp-seed-1",
+            status: "PENDING"
+        });
+
+        const [result] = await run(
+            [ev("OnRampSettled", quoteArgs())],
+            tx
+        );
+
         assert.equal(result.outcome, OUTCOME.PROCESSED);
+        assert.equal(db.ramps[0].status, "SETTLED");
+        assert.equal(db.proofs[0].status, "CONSUMED");
+    });
+
+    test("valid OffRampSettled updates status", async () => {
+        const { tx, db } = createFakeTx();
+
+        seedRamp(db, {
+            rampType: "OFF_RAMP",
+            status: "FUNDED"
+        });
+
+        const [result] = await run(
+            [ev("OffRampSettled", quoteArgs())],
+            tx
+        );
+
+        assert.equal(result.outcome, OUTCOME.PROCESSED);
+        assert.equal(db.ramps[0].status, "SETTLED");
+    });
+
+    test("OnRampSettled rejects OFF_RAMP quote", async () => {
+        const { tx, db } = createFakeTx();
+
+        seedRamp(db, {
+            rampType: "OFF_RAMP",
+            status: "FUNDED"
+        });
+
+        await assert.rejects(
+            run([ev("OnRampSettled", quoteArgs())], tx),
+            /received for OFF_RAMP quote/
+        );
+    });
+
+    test("OffRampSettled rejects ON_RAMP quote", async () => {
+        const { tx, db } = createFakeTx();
+
+        seedRamp(db, {
+            rampType: "ON_RAMP",
+            status: "PROOF_SUBMITTED"
+        });
+
+        await assert.rejects(
+            run([ev("OffRampSettled", quoteArgs())], tx),
+            /received for ON_RAMP quote/
+        );
+    });
+
+    test("replayed settlement returns ALREADY_APPLIED", async () => {
+        const { tx, db } = createFakeTx();
+
+        seedRamp(db, {
+            rampType: "ON_RAMP",
+            status: "PROOF_SUBMITTED"
+        });
+
+        db.proofs.push({
+            id: "proof-1",
+            rampRequestId: "ramp-seed-1",
+            status: "PENDING"
+        });
+
+        const event = ev("OnRampSettled", quoteArgs());
+
+        await run([event], tx);
+
+        const [result] = await run([event], tx);
+
+        assert.equal(result.outcome, OUTCOME.ALREADY_APPLIED);
         assert.equal(db.ramps[0].status, "SETTLED");
         assert.equal(db.proofs[0].status, "CONSUMED");
     });
@@ -308,7 +410,11 @@ describe("QuoteGotExpired", () => {
 describe("OnRampSettlementExtended", () => {
     test("updates deadline and extension count", async () => {
         const { tx, db } = createFakeTx();
-        seedRamp(db, { status: "PROOF_SUBMITTED" });
+        seedRamp(db, {
+            status: "PROOF_SUBMITTED",
+            extensionCount: 1,
+            settlementDeadline: new Date(1899990000 * 1000)
+        });
 
         const [result] = await run(
             [ev("OnRampSettlementExtended", {
@@ -337,6 +443,29 @@ describe("OnRampSettlementExtended", () => {
             })], tx),
             /Unexpected status/
         );
+    });
+
+    test("replayed extension returns ALREADY_APPLIED", async () => {
+    const { tx, db } = createFakeTx();
+
+    seedRamp(db, {
+        status: "PROOF_SUBMITTED",
+        extensionCount: 1,
+        settlementDeadline: new Date(1899990000 * 1000)
+    });
+
+    const event = ev("OnRampSettlementExtended", {
+        ...quoteArgs(),
+        newSettlementDeadline: 1900000000,
+        extensionCount: 2
+    });
+
+    await run([event], tx);
+
+    const [result] = await run([event], tx);
+
+    assert.equal(result.outcome, OUTCOME.ALREADY_APPLIED);
+    assert.equal(db.ramps[0].extensionCount, 2);
     });
 });
 
@@ -408,4 +537,223 @@ describe("ordering", () => {
 
         assert.equal(db.ramps[0].status, "PROOF_SUBMITTED");
     });
+});
+
+describe("RefundIssued", () => {
+
+    test("refunds QUOTE_CREATED quote", async () => {
+        const { tx, db } = createFakeTx();
+
+        seedRamp(db, { status: "QUOTE_CREATED" });
+
+        const [result] = await run(
+            [ev("RefundIssued", quoteArgs())],
+            tx
+        );
+
+        assert.equal(result.outcome, OUTCOME.PROCESSED);
+        assert.equal(db.ramps[0].status, "REFUNDED");
+    });
+
+    test("refunds FUNDED quote", async () => {
+        const { tx, db } = createFakeTx();
+
+        seedRamp(db, {
+            rampType: "OFF_RAMP",
+            status: "FUNDED"
+        });
+
+        const [result] = await run(
+            [ev("RefundIssued", quoteArgs())],
+            tx
+        );
+
+        assert.equal(result.outcome, OUTCOME.PROCESSED);
+        assert.equal(db.ramps[0].status, "REFUNDED");
+    });
+
+    test("refunds PROOF_SUBMITTED quote without changing proof status", async () => {
+        const { tx, db } = createFakeTx();
+
+        seedRamp(db, {
+            rampType: "ON_RAMP",
+            status: "PROOF_SUBMITTED"
+        });
+
+        db.proofs.push({
+            id: "proof-1",
+            rampRequestId: "ramp-seed-1",
+            status: "PENDING"
+        });
+
+        const [result] = await run(
+            [ev("RefundIssued", quoteArgs())],
+            tx
+        );
+
+        assert.equal(result.outcome, OUTCOME.PROCESSED);
+        assert.equal(db.ramps[0].status, "REFUNDED");
+        assert.equal(db.proofs[0].status, "PENDING");
+    });
+
+    test("replayed refund returns ALREADY_APPLIED", async () => {
+        const { tx, db } = createFakeTx();
+
+        seedRamp(db, { status: "QUOTE_CREATED" });
+
+        const event = ev("RefundIssued", quoteArgs());
+
+        await run([event], tx);
+
+        const [result] = await run([event], tx);
+
+        assert.equal(result.outcome, OUTCOME.ALREADY_APPLIED);
+        assert.equal(db.ramps[0].status, "REFUNDED");
+    });
+
+    test("refund of SETTLED quote throws", async () => {
+        const { tx, db } = createFakeTx();
+
+        seedRamp(db, { status: "SETTLED" });
+
+        await assert.rejects(
+            run([ev("RefundIssued", quoteArgs())], tx),
+            /Unexpected status/
+        );
+    });
+
+    test("refund of EXPIRED quote throws", async () => {
+        const { tx, db } = createFakeTx();
+
+        seedRamp(db, { status: "EXPIRED" });
+
+        await assert.rejects(
+            run([ev("RefundIssued", quoteArgs())], tx),
+            /Unexpected status/
+        );
+    });
+
+});
+
+describe("QuoteGotExpired", () => {
+
+    test("expires QUOTE_CREATED quote", async () => {
+        const { tx, db } = createFakeTx();
+        seedRamp(db, { status: "QUOTE_CREATED" });
+
+        const [result] = await run([ev("QuoteGotExpired", quoteArgs())], tx);
+
+        assert.equal(result.outcome, OUTCOME.PROCESSED);
+        assert.equal(db.ramps[0].status, "EXPIRED");
+    });
+
+    test("replayed expiry returns ALREADY_APPLIED", async () => {
+        const { tx, db } = createFakeTx();
+        seedRamp(db, { status: "QUOTE_CREATED" });
+        const event = ev("QuoteGotExpired", quoteArgs());
+
+        await run([event], tx);
+        const [result] = await run([event], tx);
+
+        assert.equal(result.outcome, OUTCOME.ALREADY_APPLIED);
+        assert.equal(db.ramps[0].status, "EXPIRED");
+    });
+
+    for (const status of ["FUNDED", "PROOF_SUBMITTED", "SETTLED", "REFUNDED"]) {
+        test(`expiring ${status} quote is rejected`, async () => {
+            const { tx, db } = createFakeTx();
+            seedRamp(db, { status });
+
+            await assert.rejects(
+                run([ev("QuoteGotExpired", quoteArgs())], tx),
+                /Unexpected status/
+            );
+        });
+    }
+
+});
+
+describe("QuoteFunded", () => {
+
+    test("updates QUOTE_CREATED to FUNDED", async () => {
+        const { tx, db } = createFakeTx();
+        seedRamp(db, { status: "QUOTE_CREATED", rampType: "OFF_RAMP" });
+
+        const [result] = await run([ev("QuoteFunded", quoteArgs())], tx);
+
+        assert.equal(result.outcome, OUTCOME.PROCESSED);
+        assert.equal(db.ramps[0].status, "FUNDED");
+    });
+
+    test("replayed QuoteFunded returns ALREADY_APPLIED", async () => {
+        const { tx, db } = createFakeTx();
+        seedRamp(db, { status: "QUOTE_CREATED", rampType: "OFF_RAMP" });
+        const event = ev("QuoteFunded", quoteArgs());
+
+        await run([event], tx);
+        const [result] = await run([event], tx);
+
+        assert.equal(result.outcome, OUTCOME.ALREADY_APPLIED);
+        assert.equal(db.ramps[0].status, "FUNDED");
+    });
+
+    test("rejects an ON_RAMP quote", async () => {
+        const { tx, db } = createFakeTx();
+        seedRamp(db, { status: "QUOTE_CREATED", rampType: "ON_RAMP" });
+
+        await assert.rejects(
+            run([ev("QuoteFunded", quoteArgs())], tx),
+            /ON_RAMP|Unexpected status|non off-ramp/i
+        );
+        assert.equal(db.ramps[0].status, "QUOTE_CREATED");
+    });
+
+});
+
+describe("BankProofSubmitted", () => {
+
+    test("creates one proof and updates status to PROOF_SUBMITTED", async () => {
+        const { tx, db } = createFakeTx();
+        seedRamp(db, { status: "QUOTE_CREATED", rampType: "ON_RAMP" });
+
+        const [result] = await run(
+            [ev("BankProofSumbitted", { ...quoteArgs(), proofHash: "0xproof1" })],
+            tx
+        );
+
+        assert.equal(result.outcome, OUTCOME.PROCESSED);
+        assert.equal(db.ramps[0].status, "PROOF_SUBMITTED");
+        assert.equal(db.proofs.length, 1);
+        assert.equal(db.proofs[0].rampRequestId, db.ramps[0].id);
+        assert.equal(db.proofs[0].bankTxIdHash, "0xproof1");
+    });
+
+    test("replayed BankProofSubmitted does not create duplicate proofs", async () => {
+        const { tx, db } = createFakeTx();
+        seedRamp(db, { status: "QUOTE_CREATED", rampType: "ON_RAMP" });
+        const event = ev("BankProofSumbitted", { ...quoteArgs(), proofHash: "0xproof1" });
+
+        await run([event], tx);
+        const [result] = await run([event], tx);
+
+        assert.equal(result.outcome, OUTCOME.ALREADY_APPLIED);
+        assert.equal(db.ramps[0].status, "PROOF_SUBMITTED");
+        assert.equal(db.proofs.length, 1);
+    });
+
+    test("rejects an OFF_RAMP quote without creating a proof", async () => {
+        const { tx, db } = createFakeTx();
+        seedRamp(db, { status: "QUOTE_CREATED", rampType: "OFF_RAMP" });
+
+        await assert.rejects(
+            run(
+                [ev("BankProofSumbitted", { ...quoteArgs(), proofHash: "0xproof1" })],
+                tx
+            ),
+            /non on-ramp|ON_RAMP/i
+        );
+        assert.equal(db.proofs.length, 0);
+        assert.equal(db.ramps[0].status, "QUOTE_CREATED");
+    });
+
 });

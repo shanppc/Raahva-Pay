@@ -77,8 +77,6 @@ async function processEvent(eventId) {
             args: record.eventData,
             blockNumber: record.blockNumber
         };
-        console.log("reconstruting");
-        console.log(event);
 
         // 4. Perform external blockchain reads outside transaction
         const preparedEvents = await prepareEvents([event]);

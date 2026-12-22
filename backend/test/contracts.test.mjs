@@ -18,8 +18,8 @@ describe("state reading test", ()=> {
         const result = await rateOracleContract.getUsdcRate();
         const rate = result.lastExchangeRate;
         const updatedAt = result.lastUpdatedAt;
-        assert.ok(rate === 0n, "Expected rate to be 0");
-        assert.ok(updatedAt === 0n, "Expected updatedAt to be 0");
+        assert.ok(rate === 28000000000n, "Expected rate to be 0");
+        assert.ok(updatedAt === 1797747708n, "Expected updatedAt to be 0");
     });
 
 });

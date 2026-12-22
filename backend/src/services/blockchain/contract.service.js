@@ -17,7 +17,7 @@ const RAMP_TYPE_MAP = {
 
 export async function getQuote(quoteId, blockNumber) {
   const result = await raahvaPayContract.quotes(quoteId, {
-    blockTag: number(blockNumber)
+    blockTag: Number(blockNumber)
   });
 
 if (result.usdcAmount === 0n) {

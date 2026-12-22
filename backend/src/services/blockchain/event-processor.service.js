@@ -142,6 +142,12 @@ async function handleBankProofSubmitted(event, tx, chainId, contractAddress) {
 
     const rampRequest = await findRampRequest(tx, chainId, contractAddress, quoteId);
 
+    if (rampRequest.rampType !== "ON_RAMP") {
+        throw new Error(
+            `BankProofSumbitted received for non on-ramp quote ${quoteId}`
+        );
+    }
+
     // This contract event comes from the OnRamp proof function
     await tx.paymentProof.upsert({
         where: {
@@ -163,12 +169,24 @@ async function handleBankProofSubmitted(event, tx, chainId, contractAddress) {
 async function handleSettlement(event, tx, chainId, contractAddress) {
     const { quoteId } = event.args;
 
-    const rampRequest = await findRampRequest(tx, chainId, contractAddress, quoteId);
+    const rampRequest = await findRampRequest(
+        tx,
+        chainId,
+        contractAddress,
+        quoteId
+    );
 
-    const expectedStatus =
-        event.eventName === "OnRampSettled"
-            ? "PROOF_SUBMITTED"
-            : "FUNDED";
+    const isOnRamp = event.eventName === "OnRampSettled";
+
+    const expectedRampType = isOnRamp ? "ON_RAMP" : "OFF_RAMP";
+    const expectedStatus = isOnRamp ? "PROOF_SUBMITTED" : "FUNDED";
+
+    // Verify the event matches the quote's ramp type
+    if (rampRequest.rampType !== expectedRampType) {
+        throw new Error(
+            `${event.eventName} received for ${rampRequest.rampType} quote ${quoteId}`
+        );
+    }
 
     const result = await transitionStatus(
         tx,
@@ -177,15 +195,17 @@ async function handleSettlement(event, tx, chainId, contractAddress) {
         "SETTLED"
     );
 
-    // The corresponding proof has now been consumed
-    await tx.paymentProof.updateMany({
-        where: {
-            rampRequestId: rampRequest.id
-        },
-        data: {
-            status: "CONSUMED"
-        }
-    });
+    // Consume payment proof only for on-ramp settlement
+    if (isOnRamp) {
+        await tx.paymentProof.updateMany({
+            where: {
+                rampRequestId: rampRequest.id
+            },
+            data: {
+                status: "CONSUMED"
+            }
+        });
+    }
 
     return result;
 }
@@ -215,33 +235,66 @@ async function handleQuoteExpired(event, tx, chainId, contractAddress) {
 
 // Process OnRampSettlementExtended
 async function handleSettlementExtended(event, tx, chainId, contractAddress) {
-    const {
-        quoteId,
-        newSettlementDeadline,
-        extensionCount
-    } = event.args;
+    const { quoteId, newSettlementDeadline, extensionCount } = event.args;
 
-    const rampRequest = await findRampRequest(tx, chainId, contractAddress, quoteId);
+    const nextCount = Number(extensionCount);
+    const nextDeadline = toDate(newSettlementDeadline);
 
-    const result = await tx.rampRequest.updateMany({
-        where: {
-            id: rampRequest.id,
-            status: "PROOF_SUBMITTED"
-        },
-        data: {
-            settlementDeadline: toDate(newSettlementDeadline),
-            extensionCount: Number(extensionCount)
-        }
-    });
+    const req = await findRampRequest(tx, chainId, contractAddress, quoteId);
 
-    if (result.count !== 1) {
+    if (req.status !== "PROOF_SUBMITTED") {
         throw new Error(
-            `Unexpected status ${rampRequest.status} for quote ${quoteId}: ` +
-            `expected PROOF_SUBMITTED to extend settlement`
+            `Unexpected status ${req.status} for quote ${quoteId}`
         );
     }
 
-    return processed();
+    const currCount = req.extensionCount ?? 0;
+
+    const sameDeadline =
+        req.settlementDeadline?.getTime() === nextDeadline.getTime();
+
+    // Detect an already-applied event replay
+    if (nextCount === currCount && sameDeadline) {
+        return alreadyApplied();
+    }
+
+    // Every new extension must increment the count by exactly one
+    if (nextCount !== currCount + 1) {
+        throw new Error(
+            `Unexpected extensionCount ${nextCount} for quote ${quoteId}`
+        );
+    }
+
+    const { count } = await tx.rampRequest.updateMany({
+        where: {
+            id: req.id,
+            status: "PROOF_SUBMITTED",
+            extensionCount: currCount
+        },
+        data: {
+            settlementDeadline: nextDeadline,
+            extensionCount: nextCount
+        }
+    });
+
+    if (count === 1) {
+        return processed();
+    }
+
+    // Check whether another worker applied this exact extension
+    const latest = await tx.rampRequest.findUnique({
+        where: { id: req.id }
+    });
+
+    if (
+        latest?.status === "PROOF_SUBMITTED" &&
+        latest.extensionCount === nextCount &&
+        latest.settlementDeadline?.getTime() === nextDeadline.getTime()
+    ) {
+        return alreadyApplied();
+    }
+
+    throw new Error(`Concurrent conflict for quote ${quoteId}`);
 }
 
 const HANDLERS = {
