@@ -36,8 +36,16 @@ const envSchema = z.object({
         .min(1, "Rate Oracle address is required"),
     ALCHEMY_WEBHOOK_SIGNING_KEY: z.string()
         .min(1, "Alchemy webhook signing key is required"),
+
+    ZBL_API_BASE_URL: z.string()
+        .min(1, "ZBL base url is required")
+        .refine(
+            (value) => value.startsWith("https://"),
+            "URL must be a HTTP connection URL"
+        ),
+    ZBL_INTERNAL_API_KEY: z.string()
+        .min(1, "internal api key is required"),
     
-        
 
 });
 
