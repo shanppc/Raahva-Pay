@@ -91,6 +91,9 @@ model User {
   updatedAt DateTime @updatedAt
 
   rampRequests RampRequest[]
+
+  linkedBankAccount    LinkedBankAccount?
+  accountLinkChallenge AccountLinkChallenge?
 }
 
 // -------------------------
@@ -297,17 +300,41 @@ model BlockchainEvent {
   status              EventStatus @default(PENDING)
   attempts            Int         @default(0)
   lastError           String?     @db.Text
-  nextRetryAt         DateTime? @db.Timestamptz(3)
-  processedAt         DateTime? @db.Timestamptz(3)
-  processingStartedAt DateTime? @db.Timestamptz(3)
+  nextRetryAt         DateTime?   @db.Timestamptz(3)
+  processedAt         DateTime?   @db.Timestamptz(3)
+  processingStartedAt DateTime?   @db.Timestamptz(3)
 
   // Reorganization handling
   removed Boolean @default(false)
 
-  receivedAt          DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt           DateTime  @updatedAt @db.Timestamptz(3)
+  receivedAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(3)
 
   @@unique([chainId, contractAddress, transactionHash, logIndex])
   @@index([status, nextRetryAt])
   @@index([blockNumber])
+}
+
+model LinkedBankAccount {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  accountNumber String   @unique
+  bankName      String   @default("ZBL")
+  isActive      Boolean  @default(true)
+  linkedAt      DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+}
+
+model AccountLinkChallenge {
+  id            String    @id @default(cuid())
+  userId        String    @unique
+  challengeHash String    @unique
+  expiresAt     DateTime
+  consumedAt    DateTime?
+  createdAt     DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([expiresAt])
 }
