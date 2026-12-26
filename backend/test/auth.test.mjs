@@ -2,7 +2,7 @@ import { Wallet } from "ethers";
 import "dotenv/config";
 
 
-const BASE_URL = "http://localhost:3000";
+const BASE_URL = "http://localhost:4000";
 const PRIVATE_KEY = process.env.PRIVATE_KEY;
 
 const wallet = new Wallet(PRIVATE_KEY);

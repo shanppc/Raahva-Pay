@@ -1,5 +1,6 @@
 import {verifyAccount} from "../services/zbl/account.service.js";
 import{ verifyTx } from "../services/zbl/tx.service.js";
+import{ startAccountLink, completeAccountLink} from "../services/zbl/account-link.service.js";
 
 export async function verifyCustomerAccount(req, res) {
     try{
@@ -166,3 +167,77 @@ export async function verifyTxn(req, res) {
     });
 }
 }
+
+export async function startAccountLinking(req, res, next) {
+  try {
+    const userId = req.auth.userId;
+
+    const result = await startAccountLink(userId);
+
+    return res.status(201).json({
+      message: "Account linking started",
+      ...result,
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+
+export async function completeAccountLinking(req, res, next) {
+  try {
+    const { token, challenge } = req.body;
+
+    if (
+      typeof token !== "string" ||
+      !/^[a-f0-9]{64}$/i.test(token) ||
+      typeof challenge !== "string" ||
+      !/^[a-f0-9]{64}$/i.test(challenge)
+    ) {
+      return res.status(400).json({
+        error: "Invalid token or challenge",
+      });
+    }
+
+    const linkedAccount = await completeAccountLink(
+      req.auth.userId,
+      token,
+      challenge
+    );
+
+    return res.status(200).json({
+      message: "ZBL bank account linked successfully",
+      account: linkedAccount,
+    });
+  } catch (error) {
+    console.log("ZBL verification error:", {
+  code: error.code,
+  status: error.status,
+  body: error.body,
+  message: error.message,
+});
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({
+        error: error.message,
+      });
+    }
+
+    if (
+      error.code === "ZBL_HTTP_ERROR" &&
+      error.status === 401
+    ) {
+      return res.status(400).json({
+        error: "ZBL token is invalid, expired, or already consumed",
+      });
+    }
+
+    if (error.code === "P2002") {
+      return res.status(409).json({
+        error: "This bank account is already linked",
+      });
+    }
+
+    return next(error);
+  }
+}
+
