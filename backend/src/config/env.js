@@ -40,7 +40,7 @@ const envSchema = z.object({
     ZBL_API_BASE_URL: z.string()
         .min(1, "ZBL base url is required")
         .refine(
-            (value) => value.startsWith("https://"),
+            (value) => value.startsWith("http://"),
             "URL must be a HTTP connection URL"
         ),
     ZBL_INTERNAL_API_KEY: z.string()

@@ -107,3 +107,11 @@ export async function completeAccountLink(userId, token, challenge) {
   });
 }
 
+export async function unlinkBankAccount(userId) {
+    const result = await prisma.linkedBankAccount.deleteMany({
+        where: { userId }
+    });
+
+    return result.count > 0;
+}
+

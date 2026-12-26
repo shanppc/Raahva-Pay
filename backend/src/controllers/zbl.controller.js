@@ -1,6 +1,6 @@
 import {verifyAccount} from "../services/zbl/account.service.js";
 import{ verifyTx } from "../services/zbl/tx.service.js";
-import{ startAccountLink, completeAccountLink} from "../services/zbl/account-link.service.js";
+import{ startAccountLink, completeAccountLink, unlinkBankAccount} from "../services/zbl/account-link.service.js";
 
 export async function verifyCustomerAccount(req, res) {
     try{
@@ -239,5 +239,25 @@ export async function completeAccountLinking(req, res, next) {
 
     return next(error);
   }
+}
+
+export async function unlinkBankAccountController(req, res, next) {
+    try {
+        const userId = req.auth.userId;
+
+        const unlinked = await unlinkBankAccount(userId);
+
+        if (!unlinked) {
+            return res.status(404).json({
+                error: "No linked bank account found"
+            });
+        }
+
+        return res.status(200).json({
+            message: "ZBL bank account unlinked successfully"
+        });
+    } catch (error) {
+        next(error);
+    }
 }
 
