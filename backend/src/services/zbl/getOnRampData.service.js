@@ -2,6 +2,7 @@ import { prisma } from "../../config/database.js";
 import { Prisma } from "@prisma/client";
 import { env } from "../../config/env.js";
 import { keccak256, toUtf8Bytes } from "ethers";
+import { verifyTx } from "./tx.service.js";
 
 class AppError extends Error {
   constructor(message, code, options) {
@@ -157,36 +158,47 @@ export function validateZblOnRampTransaction(transaction, data, reference) {
   return transaction;
 }
 
-const data = await getOnRampVerificationData("cmxcrjwc60000xsvb1gcd36xd", "12");
+export async function verifyOnRampPayment(userId, quoteId, reference) {
+  // 1. Fetch quote, proof and linked bank account
+  const data = await getOnRampVerificationData(userId, quoteId);
 
-/*
-const result = await validateOnRampVerificationData(data);
-console.log(result);
+  // 2. Validate quote, proof and linked account
+  validateOnRampVerificationData(data);
 
+  // 3. Verify submitted reference against stored hash
+  validateOnRampReference(reference, data.proof.bankTxIdHash);
 
-console.log(keccak256(toUtf8Bytes("Test-ZBL-tx-1")));
+  // 4. Fetch actual transaction from ZBL
+  const result = await verifyTx(reference);
 
-const ref = validateOnRampReference("Test-ZBL-tx-1", data.proof.bankTxIdHash);
+  // ZBL response contains the actual transaction inside result.tx
+  const transaction = result.tx;
 
-console.log(ref);
- */
+  // 5. Validate the bank transaction
+  validateZblOnRampTransaction(transaction, data, reference);
 
-import { verifyTx } from "./tx.service.js";
+  // 6. Atomically mark the proof as verified
+  const updated = await prisma.paymentProof.updateMany({
+    where: {
+      id: data.proof.id,
+      rampRequestId: data.id,
+      status: "PENDING",
+    },
+    data: {
+      status: "VERIFIED",
+      verifiedAt: new Date(),
+      verifiedBy: null,
+    },
+  });
 
-const reference = "ZBL-TRF-095FC45D-B03";
-const result = await verifyTx(reference);
-const transaction = result.tx;
+  // Another request may have verified this proof first
+  if (updated.count !== 1) {
+    throw new AppError("Payment proof is no longer pending verification", 409);
+  }
 
-console.log({
-  destination: JSON.stringify(transaction.destinationAccountNumber),
-  configured: JSON.stringify(env.RAAHVA_PAY_ACCOUNT),
-  destinationType: typeof transaction.destinationAccountNumber,
-  configuredType: typeof env.RAAHVA_PAY_ACCOUNT,
-  equal: transaction.destinationAccountNumber === env.RAAHVA_PAY_ACCOUNT,
-  destinationLength: transaction.destinationAccountNumber.length,
-  configuredLength: env.RAAHVA_PAY_ACCOUNT.length,
-});
-
-const tx = validateZblOnRampTransaction(transaction, data, reference);
-
-console.log(tx);
+  return {
+    quoteId: data.onChainQuoteId.toString(),
+    proofStatus: "VERIFIED",
+    verified: true,
+  };
+}
