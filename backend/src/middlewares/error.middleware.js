@@ -12,6 +12,13 @@ export default function errorHandler(err, req, res, next) {
     });
   }
 
+  if (err.code === "ZBL_NETWORK_ERROR" || err.code === "ZBL_TIMEOUT_ERROR") {
+    return res.status(503).json({
+      success: false,
+      message: "Banking service is temporarily unavailable",
+    });
+  }
+
   // Use a valid error status code, otherwise default to 500.
 
   const statusCode =

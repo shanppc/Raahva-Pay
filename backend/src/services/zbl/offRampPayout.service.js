@@ -11,6 +11,22 @@ class AppError extends Error {
   }
 }
 
+async function findExistingPayout(reference) {
+  try {
+    const result = await verifyTx(reference);
+    return result.tx;
+  } catch (error) {
+    // ZBL explicitly confirms no transaction exists
+    if (error.code === "ZBL_HTTP_ERROR" && error.status === 404) {
+      return null;
+    }
+
+    // Timeout, network error, 500, etc.
+    // We cannot safely assume the transaction is absent.
+    throw error;
+  }
+}
+
 export async function getOffRampData(userId, quoteId) {
   return await prisma.rampRequest.findFirst({
     where: {
@@ -163,13 +179,51 @@ export async function initiateOffRampPayout(userId, quoteId) {
     );
   }
 
-  // 4. Mark PROCESSING before contacting ZBL
+  // 4. If operation is already PROCESSING, reconcile first
+  if (operation.status === "PROCESSING") {
+    const existingTransaction = await findExistingPayout(reference);
+
+    if (existingTransaction) {
+      validateZblOffRampTransaction(existingTransaction, data, reference);
+
+      const updated = await prisma.bankOperation.updateMany({
+        where: {
+          id: operation.id,
+          status: "PROCESSING",
+        },
+        data: {
+          status: "SUCCEEDED",
+        },
+      });
+
+      if (updated.count !== 1) {
+        const currentOperation = await prisma.bankOperation.findUnique({
+          where: { id: operation.id },
+          select: { status: true },
+        });
+
+        if (currentOperation?.status !== "SUCCEEDED") {
+          throw new AppError("Bank operation status could not be updated", 409);
+        }
+      }
+
+      return {
+        quoteId: data.onChainQuoteId.toString(),
+        bankOperationId: operation.id,
+        reference,
+        status: "SUCCEEDED",
+        verified: true,
+      };
+    }
+  }
+
+  // 5. Mark PROCESSING before contacting ZBL
   await prisma.bankOperation.update({
     where: { id: operation.id },
     data: { status: "PROCESSING" },
   });
 
-  // 5. Request payout from ZBL
+  // 6. Request payout using the SAME reference
   const linkedAccount = data.user.linkedBankAccount;
 
   await offRampPayout(
@@ -178,10 +232,15 @@ export async function initiateOffRampPayout(userId, quoteId) {
     reference,
   );
 
-  // 6. Independently verify the transaction with ZBL
-  const verification = await verifyTx(reference);
-  const transaction = verification.tx;
+  // 7. Verify the new payout
+  const transaction = await findExistingPayout(reference);
 
+  if (!transaction) {
+    throw new AppError(
+      "ZBL payout transaction not found after payout request",
+      409,
+    );
+  }
   validateZblOffRampTransaction(transaction, data, reference);
 
   // 7. Mark BankOperation as SUCCEEDED
