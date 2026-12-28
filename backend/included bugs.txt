@@ -1,2 +1,5 @@
 1. Stale PROCESSING recovery timezone issue
     Failed-event automatic retry/timezone handling
+2. OnRamp refund:
+    when user send pkr to our bank and quote got expired then users funds will be in our bank.
+    how user will get back his pkr if onRamping falied.  
