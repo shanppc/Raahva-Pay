@@ -172,9 +172,6 @@ export async function initiateOffRampPayout(userId, quoteId) {
   // 5. Request payout from ZBL
   const linkedAccount = data.user.linkedBankAccount;
 
-  console.log(linkedAccount.accountNumber);
-  console.log(typeof linkedAccount.accountNumber);
-
   await offRampPayout(
     linkedAccount.accountNumber,
     data.pkrAmount.toString(),

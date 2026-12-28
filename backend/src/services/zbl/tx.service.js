@@ -8,8 +8,6 @@ export async function verifyTx(reference) {
 }
 
 export async function offRampPayout(accountNumber, amount, reference) {
-  console.log(accountNumber);
-  console.log(typeof accountNumber);
   return await zblRequest("POST", "/api/v1/payouts/off-ramp", {
     accountNumber,
     amount,
