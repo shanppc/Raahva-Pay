@@ -1,0 +1,6 @@
+{
+  // dont format soldiity. i am using my own style- from zeeshan usmai guide
+  "[solidity]": {
+    "editor.formatOnSave": false
+  }
+}

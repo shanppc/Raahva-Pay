@@ -1,0 +1,3 @@
+# dont not format solidity file
+*.sol
+/SmartContracts/contracts/RaahvaPay.sol
