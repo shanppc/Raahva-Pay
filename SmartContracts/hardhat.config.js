@@ -25,7 +25,7 @@ export default defineConfig({
     Arc_Testnet: {
       type: "http",
       chainType: "l1",
-      url: "https://rpc.testnet.arc.io" || "https://5042002.rpc.thirdweb.com",
+      url: "https://rpc.quicknode.testnet.arc.io",
       accounts: [configVariable("PRIVATE_KEY")],
     },
   },

@@ -4,8 +4,10 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "deploy:arc": "powershell -Command \"$env:HARDHAT_NETWORK='Arc_Testnet'; npx hardhat run scripts/deploy.js\""
   },
+
   "keywords": [],
   "author": "",
   "license": "ISC",

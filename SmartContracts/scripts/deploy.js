@@ -1,16 +1,18 @@
-import hre from "hardhat";
+import hre, { network } from "hardhat";
 import { verifyContract } from "@nomicfoundation/hardhat-verify/verify";
 
 async function main() {
   // Connect to the network passed via --network (e.g., Arc_Testnet)
-  const { ethers, networkName } = await hre.network.connect();
+  const { ethers, networkName } = await network.connect(
+    hre.globalOptions.network,
+  );
   console.log(`Deploying to ${networkName}...`);
 
-  // Replace with your contract name and constructor arguments
   const contractName = "RaahvaPay";
-  const constructorArgs =   
-    ["0x8bff5ECDD74c3ce56e8dab09fAfFcd1afB3BDf9f",
-    "0xCc6688D00042b33d1782dd31AAc6C505A4F9269f"];
+  const constructorArgs = [
+    "0x8bff5ECDD74c3ce56e8dab09fAfFcd1afB3BDf9f",
+    "0xCc6688D00042b33d1782dd31AAc6C505A4F9269f",
+  ];
 
   const contract = await ethers.deployContract(contractName, constructorArgs);
   const deployTx = contract.deploymentTransaction();
@@ -23,7 +25,11 @@ async function main() {
   console.log(`${contractName} deployed to: ${contractAddress}`);
 
   // Verify on ArcScan (Blockscout) within the same script
-  if (networkName !== "hardhat" && networkName !== "localhost") {
+  if (
+    networkName !== "default" &&
+    networkName !== "hardhat" &&
+    networkName !== "localhost"
+  ) {
     console.log("Verifying contract on ArcScan...");
     await verifyContract(
       {
@@ -31,7 +37,7 @@ async function main() {
         constructorArgs,
         provider: "blockscout",
       },
-      hre
+      hre,
     );
     console.log("Contract verified successfully!");
   }

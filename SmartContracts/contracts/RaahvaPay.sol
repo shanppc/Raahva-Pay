@@ -124,6 +124,8 @@ contract RaahvaPay is Pausable, Ownable, EIP712{
     mapping(bytes32 => bool) public usedOnRampBankTxIds;
     // bankProff hash => is user already used the proof for OffRamp 
     mapping(bytes32 => bool) public usedOffRampBankTxIds;
+    // provider => how much they prvided liquidity
+    mapping(address => uint256) public liquidityProvider;
 
     constructor(
         address _oracle, 
@@ -154,12 +156,14 @@ contract RaahvaPay is Pausable, Ownable, EIP712{
      uint256 quoteId,
      address indexed user,
      uint256 fundedValue,
-     RampType rampType
+     RampType rampType,
+     uint256 settlementDeadline
     );
     event BankProofSumbitted(
      uint256 quoteId,
      address indexed user,
-     bytes32 proofHash
+     bytes32 proofHash,
+     uint256 settlementDeadline
     );
     event LiquiditySupplied(
      address indexed By,
@@ -208,6 +212,10 @@ contract RaahvaPay is Pausable, Ownable, EIP712{
         address indexed oldOracle, 
         address indexed newOracle,
         address indexed changedBy
+    );
+    event LiquidityWithdrawn(
+        address indexed provider,
+        uint256 amount
     );
 
 
@@ -301,7 +309,7 @@ contract RaahvaPay is Pausable, Ownable, EIP712{
 
         totalCustodied += msg.value;
 
-        emit QuoteFunded(_qouteId, msg.sender, msg.value, quote.rampType);
+        emit QuoteFunded(_qouteId, msg.sender, msg.value, quote.rampType, quote.settlementDeadline);
     }
 
     function submitOnRampBankProof(
@@ -326,7 +334,7 @@ contract RaahvaPay is Pausable, Ownable, EIP712{
         quote.status = Status.ProofSubmitted;
         quote.settlementDeadline = uint64(block.timestamp + 10 minutes);
 
-        emit BankProofSumbitted(_quoteId, msg.sender, bankTxIdHash);
+        emit BankProofSumbitted(_quoteId, msg.sender, bankTxIdHash, quote.settlementDeadline);
     }
 
     function verifyAndSettleOnRamp(
@@ -444,6 +452,7 @@ contract RaahvaPay is Pausable, Ownable, EIP712{
     function supplyLiquidity() external payable {
         if(msg.value == 0) {revert ZeroAmount();}
         totalLiquidity += msg.value;
+        liquidityProvider[msg.sender] += msg.value;
 
         emit LiquiditySupplied(msg.sender, msg.value);
     }
@@ -614,6 +623,25 @@ contract RaahvaPay is Pausable, Ownable, EIP712{
         oracle = IRateOracle(_newOracle);
 
         emit OracleChanged(oldOracle, _newOracle, msg.sender);
+    }
+
+    function withdrawLiquidity(uint256 _amount) external {
+        if(liquidityProvider[msg.sender] < _amount){
+            revert InsufficientLiquidity();
+        }
+        if(liquidityProvider[msg.sender] == 0) {
+            revert ZeroAmount();
+        }
+
+        totalLiquidity -= _amount;
+        liquidityProvider[msg.sender] -= _amount;
+
+        (bool ok,) = msg.sender.call{value: _amount}("");
+        if(!ok){
+            revert TransferFailed();
+        }
+
+        emit LiquidityWithdrawn(msg.sender, _amount);
     }
 
 }
