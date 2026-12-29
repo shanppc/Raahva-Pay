@@ -125,9 +125,22 @@ async function handleQuoteCreated(event, tx, chainId, contractAddress) {
 
 // Process QuoteFunded
 async function handleQuoteFunded(event, tx, chainId, contractAddress) {
-    const { quoteId } = event.args;
+    const { quoteId, settlementDeadline} = event.args;
 
     const rampRequest = await findRampRequest(tx, chainId, contractAddress, quoteId);
+
+    await tx.rampRequest.update({
+        where: {
+            chainId_contractAddress_onChainQuoteId: {
+                chainId,
+                contractAddress,
+                onChainQuoteId: quoteId.toString()
+            }
+        },
+        data: {
+            settlementDeadline: toDate(settlementDeadline)
+        }
+    });
 
     if (rampRequest.rampType !== "OFF_RAMP") {
         throw new Error(`QuoteFunded received for non off-ramp quote ${quoteId}`);
@@ -138,7 +151,7 @@ async function handleQuoteFunded(event, tx, chainId, contractAddress) {
 
 // Process BankProofSumbitted
 async function handleBankProofSubmitted(event, tx, chainId, contractAddress) {
-    const { quoteId, proofHash } = event.args;
+    const { quoteId, proofHash, settlementDeadline } = event.args;
 
     const rampRequest = await findRampRequest(tx, chainId, contractAddress, quoteId);
 
@@ -159,6 +172,19 @@ async function handleBankProofSubmitted(event, tx, chainId, contractAddress) {
             source: "CUSTOMER",
             rampType: "ON_RAMP",
             bankTxIdHash: proofHash
+        }
+    });
+
+    await tx.rampRequest.update({
+        where: {
+            chainId_contractAddress_onChainQuoteId: {
+                chainId,
+                contractAddress,
+                onChainQuoteId: quoteId.toString()
+            }
+        },
+        data: {
+            settlementDeadline: toDate(settlementDeadline)
         }
     });
 
