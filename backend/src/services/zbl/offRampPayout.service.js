@@ -2,14 +2,7 @@ import { prisma } from "../../config/database.js";
 import { Prisma } from "@prisma/client";
 import { env } from "../../config/env.js";
 import { verifyTx, offRampPayout } from "./tx.service.js";
-
-class AppError extends Error {
-  constructor(message, code, options) {
-    super(message, options);
-    this.name = this.constructor.name;
-    this.code = code;
-  }
-}
+import AppError from "../../errors/app.error.js";
 
 async function findExistingPayout(reference) {
   try {

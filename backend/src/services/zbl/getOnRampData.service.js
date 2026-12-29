@@ -3,14 +3,7 @@ import { Prisma } from "@prisma/client";
 import { env } from "../../config/env.js";
 import { keccak256, toUtf8Bytes } from "ethers";
 import { verifyTx } from "./tx.service.js";
-
-class AppError extends Error {
-  constructor(message, code, options) {
-    super(message, options);
-    this.name = this.constructor.name;
-    this.code = code;
-  }
-}
+import AppError from "../../errors/app.error.js";
 
 export async function getOnRampVerificationData(userId, quoteId) {
   const onRampData = await prisma.rampRequest.findFirst({
