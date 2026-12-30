@@ -38,6 +38,7 @@ const envSchema = z.object({
     ),
   ZBL_INTERNAL_API_KEY: z.string().min(1, "internal api key is required"),
   RAAHVA_PAY_ACCOUNT: z.string().min(1, "Raahva pay bussiness acc is required"),
+  OPERATOR_PRIVATE_KEY: z.string().min(1, "Operator PK is required"),
 });
 
 const result = envSchema.safeParse(process.env);
