@@ -1,65 +1,88 @@
 import { previewQuote } from "../services/quote/quote-preview.service.js";
-import {allQuotes, quote} from "../services/quote/allQuotes.service.js";
+import { allQuotes, quote } from "../services/quote/allQuotes.service.js";
+import { createOnRampAuthorization } from "../services/onramp/createOnRampAuthorization.service.js";
 
 export async function previewQuoteController(req, res, next) {
-    try {
-        const { rampType, amount } = req.body ?? {};
+  try {
+    const { rampType, amount } = req.body ?? {};
 
-        const preview = await previewQuote({
-            rampType,
-            amount,
-        });
+    const preview = await previewQuote({
+      rampType,
+      amount,
+    });
 
-        return res.status(200).json({
-            status: "success",
-            data: preview,
-        });
-    } catch (error) {
-        return next(error);
-    }
+    return res.status(200).json({
+      status: "success",
+      data: preview,
+    });
+  } catch (error) {
+    return next(error);
+  }
 }
 
 export async function getAllQuotes(req, res, next) {
-    try {
-        const userId = req.auth.userId;
+  try {
+    const userId = req.auth.userId;
 
-        const quotes = await allQuotes(userId);
+    const quotes = await allQuotes(userId);
 
-        const serializedQuotes = JSON.parse(
-            JSON.stringify(quotes, (key, value) =>
-                typeof value === "bigint" ? value.toString() : value
-            )
-        );
+    const serializedQuotes = JSON.parse(
+      JSON.stringify(quotes, (key, value) =>
+        typeof value === "bigint" ? value.toString() : value,
+      ),
+    );
 
-        res.status(200).json({
-            status: "success", 
-            data: serializedQuotes
-        });
-    }
-    catch(error){
-        return next(error);
-    }
+    res.status(200).json({
+      status: "success",
+      data: serializedQuotes,
+    });
+  } catch (error) {
+    return next(error);
+  }
 }
 
 export async function getQuote(req, res, next) {
-    try {
-        const quoteId = req.params.quoteId;
+  try {
+    const quoteId = req.params.quoteId;
 
-        const Quote = await quote(req.auth.userId, quoteId);
+    const Quote = await quote(req.auth.userId, quoteId);
 
-        if(Quote?.length === 0) {
-           return res.status(404).json({
-                status: "error",
-                message: "quote not available"
-            });
-        }
-
-        res.status(200).json({
-            status: "success",
-            data: Quote
-        });
-
-    }catch(error){
-        next(error);
+    if (Quote?.length === 0) {
+      return res.status(404).json({
+        status: "error",
+        message: "quote not available",
+      });
     }
+
+    res.status(200).json({
+      status: "success",
+      data: Quote,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function createOnRampAuthorizationController(req, res, next) {
+  try {
+    const { quoteId } = req.params;
+    const userId = req.auth.userId;
+
+    if (!/^\d+$/.test(quoteId) || BigInt(quoteId) === 0n) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid quote ID",
+      });
+    }
+
+    const data = await createOnRampAuthorization(userId, quoteId);
+
+    return res.status(200).json({
+      success: true,
+      message: "OnRamp authorization created successfully",
+      data,
+    });
+  } catch (error) {
+    next(error);
+  }
 }

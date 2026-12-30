@@ -1,12 +1,23 @@
 import express from "express";
 
 import { authenticate } from "../middlewares/auth.middleware.js";
-import { previewQuoteController, getAllQuotes , getQuote} from "../controllers/quote.controller.js";
+import {
+  previewQuoteController,
+  getAllQuotes,
+  getQuote,
+  createOnRampAuthorizationController,
+} from "../controllers/quote.controller.js";
 
 const router = express.Router();
 
-router.post("/preview", authenticate, previewQuoteController);
-router.get("/",authenticate, getAllQuotes );
-router.get("/:quoteId", authenticate, getQuote );
+router.use(authenticate);
+
+router.post("/preview", previewQuoteController);
+router.get("/", getAllQuotes);
+router.get("/:quoteId", getQuote);
+router.post(
+  "/onramp/:quoteId/authorization",
+  createOnRampAuthorizationController,
+);
 
 export default router;
