@@ -44,7 +44,6 @@ export async function createOnRampAuthorization(userId, quoteId) {
 
   const signature = await operatorWallet.signTypedData(domain, types, message);
 
-  console.log("3");
   return {
     quoteId: message.quoteId,
     user: message.user,
