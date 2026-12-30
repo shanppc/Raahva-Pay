@@ -35,6 +35,11 @@ export async function getOnRampSettlementData(userId, quoteId) {
           verifiedAt: true,
         },
       },
+      user: {
+        select: {
+          walletAddress: true,
+        },
+      },
     },
   });
 
