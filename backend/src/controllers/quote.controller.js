@@ -1,6 +1,7 @@
 import { previewQuote } from "../services/quote/quote-preview.service.js";
 import { allQuotes, quote } from "../services/quote/allQuotes.service.js";
 import { createOnRampAuthorization } from "../services/onramp/createOnRampAuthorization.service.js";
+import { createOffRampAuthorization } from "../services/offramp/createOffRampAuthorization.service.js";
 
 export async function previewQuoteController(req, res, next) {
   try {
@@ -81,6 +82,32 @@ export async function createOnRampAuthorizationController(req, res, next) {
       success: true,
       message: "OnRamp authorization created successfully",
       data,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function createOffRampAuthorizationController(req, res, next) {
+  try {
+    const { quoteId } = req.params;
+
+    if (!/^\d+$/.test(quoteId) || BigInt(quoteId) === 0n) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid quote ID",
+      });
+    }
+
+    const authorization = await createOffRampAuthorization(
+      req.auth.userId,
+      quoteId,
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: "Off-Ramp authorization created successfully",
+      data: authorization,
     });
   } catch (error) {
     next(error);

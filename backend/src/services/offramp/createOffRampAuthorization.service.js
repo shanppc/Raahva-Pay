@@ -32,13 +32,7 @@ export async function createOffRampAuthorization(userId, quoteId) {
     new Date(data.settlementDeadline).getTime() / 1000,
   );
 
-  const bankReference = data.bankOperations?.[0]?.zblReference?.trim();
-  if (!bankReference) {
-    throw new Error(
-      `Missing bank reference for userId=${userId}, quoteId=${quoteId}`,
-    );
-  }
-
+  const bankReference = data.bankOperations?.[0]?.zblReference;
   const bankTxIdHash = keccak256(toUtf8Bytes(bankReference));
 
   const message = {
