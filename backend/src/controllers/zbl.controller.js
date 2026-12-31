@@ -6,7 +6,6 @@ import {
   unlinkBankAccount,
 } from "../services/zbl/account-link.service.js";
 import { verifyOnRampPayment } from "../services/zbl/getOnRampData.service.js";
-import { initiateOffRampPayout } from "../services/zbl/offRampPayout.service.js";
 
 export async function verifyCustomerAccount(req, res) {
   try {
@@ -273,27 +272,4 @@ export async function verifyOnRampPaymentController(req, res) {
     message: "OnRamp payment verified successfully",
     data: result,
   });
-}
-
-export async function initiateOffRampPayoutController(req, res, next) {
-  try {
-    const { quoteId } = req.body;
-
-    if (typeof quoteId !== "string" || !/^\d+$/.test(quoteId)) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid quote ID",
-      });
-    }
-
-    const result = await initiateOffRampPayout(req.auth.userId, quoteId);
-
-    return res.status(200).json({
-      success: true,
-      message: "Off-Ramp payout processed successfully",
-      data: result,
-    });
-  } catch (error) {
-    next(error);
-  }
 }

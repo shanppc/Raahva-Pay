@@ -8,7 +8,6 @@ import {
   completeAccountLinking,
   unlinkBankAccountController,
   verifyOnRampPaymentController,
-  initiateOffRampPayoutController,
 } from "../controllers/zbl.controller.js";
 import { authenticate } from "../middlewares/auth.middleware.js";
 
@@ -20,6 +19,4 @@ router.post("/account/link/start", startAccountLinking);
 router.post("/account/link/complete", completeAccountLinking);
 router.delete("/account/link", unlinkBankAccountController);
 router.post("/onramp/verify", verifyOnRampPaymentController);
-router.post("/offramp/payout", initiateOffRampPayoutController);
-
 export default router;

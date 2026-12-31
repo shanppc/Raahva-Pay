@@ -6,8 +6,8 @@ import {
   getAllQuotes,
   getQuote,
   createOnRampAuthorizationController,
-  createOffRampAuthorizationController,
 } from "../controllers/quote.controller.js";
+import { processOffRampSettlementController } from "../controllers/processSettment.controller.js";
 
 const router = express.Router();
 
@@ -20,9 +20,6 @@ router.post(
   "/onramp/:quoteId/authorization",
   createOnRampAuthorizationController,
 );
-router.post(
-  "/offramp/:quoteId/authorization",
-  createOffRampAuthorizationController,
-);
+router.post("/settle/offramp/:quoteId", processOffRampSettlementController);
 
 export default router;
