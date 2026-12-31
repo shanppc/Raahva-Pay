@@ -3,3 +3,9 @@
 2. OnRamp refund:
     when user send pkr to our bank and quote got expired then users funds will be in our bank.
     how user will get back his pkr if onRamping falied.  
+3. M7.7 Retry/recovery
+  - OffRamp settlement retry and recovery limitations
+  - Duplicate concurrent settlement requests are not fully protected.
+  - Transaction submission with an uncertain RPC outcome needs reconciliation.
+  - Backend restart recovery for pending settlements is not implemented.
+ - Settlement retries need persistent execution tracking.
