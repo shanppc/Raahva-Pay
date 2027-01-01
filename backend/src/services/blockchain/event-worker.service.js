@@ -1,163 +1,142 @@
 import { prisma } from "../../config/database.js";
 
-import {
-    waitForEvent,
-    complete
-} from "./event-queue.service.js";
+import { waitForEvent, complete } from "./event-queue.service.js";
 
-import {
-    prepareEvents,
-    processEvents
-} from "./event-processor.service.js";
-
+import { prepareEvents, processEvents } from "./event-processor.service.js";
 
 let workerRunning = false;
 
 const BASE_RETRY_DELAY = 30_000;
 const MAX_RETRY_DELAY = 15 * 60 * 1000;
-
+const MAX_EVENT_ATTEMPTS = 5;
 
 // Calculate exponential retry delay
 function getRetryTime(attempts) {
-    const delay = Math.min(
-        BASE_RETRY_DELAY * (2 ** (attempts - 1)),
-        MAX_RETRY_DELAY
-    );
+  const delay = Math.min(
+    BASE_RETRY_DELAY * 2 ** (attempts - 1),
+    MAX_RETRY_DELAY,
+  );
 
-    return new Date(Date.now() + delay);
+  return new Date(Date.now() + delay);
 }
-
 
 // Process one blockchain event
 async function processEvent(eventId) {
-
-    // 1. Atomically claim the event
-    const claim = await prisma.blockchainEvent.updateMany({
-        where: {
-            id: eventId,
-            OR: [
-                { status: "PENDING" },
-                {
-                    status: "FAILED",
-                    OR: [
-                        { nextRetryAt: null },
-                        { nextRetryAt: { lte: new Date() } }
-                    ]
-                }
-            ]
+  // 1. Atomically claim the event
+  const claim = await prisma.blockchainEvent.updateMany({
+    where: {
+      id: eventId,
+      attempts: { lt: MAX_EVENT_ATTEMPTS },
+      OR: [
+        { status: "PENDING" },
+        {
+          status: "FAILED",
+          OR: [{ nextRetryAt: { lte: new Date() } }],
         },
-        data: {
-            status: "PROCESSING",
-            processingStartedAt: new Date(),
-            lastError: null
-        }
+      ],
+    },
+    data: {
+      status: "PROCESSING",
+      processingStartedAt: new Date(),
+      lastError: null,
+    },
+  });
+
+  // Event is already claimed or not eligible
+  if (claim.count !== 1) {
+    return;
+  }
+
+  let record;
+
+  try {
+    // 2. Fetch the claimed event from PostgreSQL
+    record = await prisma.blockchainEvent.findUnique({
+      where: { id: eventId },
     });
 
-    // Event is already claimed or not eligible
-    if (claim.count !== 1) {
-        return;
+    if (!record) {
+      throw new Error("Blockchain event not found");
     }
 
-    let record;
+    // 3. Reconstruct the event expected by event-processor
+    const event = {
+      eventName: record.eventName,
+      args: record.eventData,
+      blockNumber: record.blockNumber,
+    };
 
-    try {
+    // 4. Perform external blockchain reads outside transaction
+    const preparedEvents = await prepareEvents([event]);
 
-        // 2. Fetch the claimed event from PostgreSQL
-        record = await prisma.blockchainEvent.findUnique({
-            where: { id: eventId }
-        });
+    // 5. Process business updates and event status atomically
+    await prisma.$transaction(async (tx) => {
+      await processEvents(preparedEvents, tx, {
+        chainId: record.chainId,
+        contractAddress: record.contractAddress,
+      });
 
-        if (!record) {
-            throw new Error("Blockchain event not found");
-        }
+      await tx.blockchainEvent.update({
+        where: { id: eventId },
+        data: {
+          status: "PROCESSED",
+          processedAt: new Date(),
+          processingStartedAt: null,
+          nextRetryAt: null,
+        },
+      });
+    });
 
-        // 3. Reconstruct the event expected by event-processor
-        const event = {
-            eventName: record.eventName,
-            args: record.eventData,
-            blockNumber: record.blockNumber
-        };
+    console.log(`Event processed successfully: ${eventId}`);
+  } catch (error) {
+    const attempts = (record?.attempts ?? 0) + 1;
 
-        // 4. Perform external blockchain reads outside transaction
-        const preparedEvents = await prepareEvents([event]);
+    const isTerminal = attempts >= MAX_EVENT_ATTEMPTS;
 
-        // 5. Process business updates and event status atomically
-        await prisma.$transaction(async (tx) => {
+    await prisma.blockchainEvent.update({
+      where: { id: eventId },
+      data: {
+        status: "FAILED",
+        attempts,
+        lastError: error instanceof Error ? error.message : String(error),
+        nextRetryAt: isTerminal ? null : getRetryTime(attempts),
+        processingStartedAt: null,
+      },
+    });
 
-            await processEvents(preparedEvents, tx, {
-                chainId: record.chainId,
-                contractAddress: record.contractAddress
-            });
-
-            await tx.blockchainEvent.update({
-                where: { id: eventId },
-                data: {
-                    status: "PROCESSED",
-                    processedAt: new Date(),
-                    processingStartedAt: null,
-                    nextRetryAt: null
-                }
-            });
-
-        });
-
-        console.log(`Event processed successfully: ${eventId}`);
-
-    } catch (error) {
-
-        // 6. Persist failure outside the rolled-back transaction
-        const attempts = (record?.attempts ?? 0) + 1;
-
-        await prisma.blockchainEvent.update({
-            where: { id: eventId },
-            data: {
-                status: "FAILED",
-                attempts,
-                lastError: error instanceof Error
-                    ? error.message
-                    : String(error),
-                nextRetryAt: getRetryTime(attempts),
-                processingStartedAt: null
-            }
-        });
-
-        console.error(`Event processing failed: ${eventId}`, error);
-    }
+    console.error(
+      `Event processing failed: ${eventId}. ` +
+        `Attempt ${attempts}/${MAX_EVENT_ATTEMPTS}. ` +
+        `Terminal: ${isTerminal}`,
+      error,
+    );
+  }
 }
-
 
 // Main sequential worker loop
 async function runWorker() {
+  while (workerRunning) {
+    const eventId = await waitForEvent();
 
-    while (workerRunning) {
-
-        const eventId = await waitForEvent();
-
-        try {
-            await processEvent(eventId);
-
-        } catch (error) {
-            console.error("Event worker error:", error);
-
-        } finally {
-            complete(eventId);
-        }
+    try {
+      await processEvent(eventId);
+    } catch (error) {
+      console.error("Event worker error:", error);
+    } finally {
+      complete(eventId);
     }
+  }
 }
-
 
 // Start the worker
 export function startEventWorker() {
+  if (workerRunning) {
+    return;
+  }
 
-    if (workerRunning) {
-        return;
-    }
+  workerRunning = true;
 
-    workerRunning = true;
+  console.log("Blockchain event worker started");
 
-    console.log("Blockchain event worker started");
-
-    void runWorker();
+  void runWorker();
 }
-
-processEvent("cmximo3630000v8vblxgb6oio");
