@@ -8,14 +8,18 @@ export async function zblRequest(method, path, body = null) {
   const options = {
     method: normalizedMethod,
     headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${env.ZBL_INTERNAL_API_KEY}`,
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${env.ZBL_INTERNAL_API_KEY}`,
     },
     signal: AbortSignal.timeout(timeoutMs),
   };
 
-  if (body !== null && normalizedMethod !== 'GET' && normalizedMethod !== 'HEAD') {
-    options.body = typeof body === 'string' ? body : JSON.stringify(body);
+  if (
+    body !== null &&
+    normalizedMethod !== "GET" &&
+    normalizedMethod !== "HEAD"
+  ) {
+    options.body = typeof body === "string" ? body : JSON.stringify(body);
   }
 
   let response;
@@ -27,18 +31,20 @@ export async function zblRequest(method, path, body = null) {
     rawBody = await response.text();
   } catch (err) {
     // 1. Timeout error (during headers OR while downloading body)
-    if (err.name === 'TimeoutError' || err.name === 'AbortError') {
-      const error = new Error(`ZBL request timed out after ${timeoutMs}ms (${normalizedMethod} ${path})`);
-      error.code = 'ZBL_TIMEOUT_ERROR';
+    if (err.name === "TimeoutError" || err.name === "AbortError") {
+      const error = new Error(
+        `ZBL request timed out after ${timeoutMs}ms (${normalizedMethod} ${path})`,
+      );
+      error.code = "ZBL_TIMEOUT_ERROR";
       error.cause = err;
       throw error;
     }
 
     // 2. Network error (unreachable host, DNS failure, or connection dropped mid-stream)
     const error = new Error(
-      `ZBL service unreachable (${normalizedMethod} ${path}): ${err.cause?.message || err.message}`
+      `ZBL service unreachable (${normalizedMethod} ${path}): ${err.cause?.message || err.message}`,
     );
-    error.code = 'ZBL_NETWORK_ERROR';
+    error.code = "ZBL_NETWORK_ERROR";
     error.cause = err;
     throw error;
   }
@@ -56,11 +62,11 @@ export async function zblRequest(method, path, body = null) {
   // 4. Handle HTTP 4xx/5xx errors while preserving status and response body
   if (!response.ok) {
     const message =
-      (typeof parsedBody === 'object' && parsedBody?.message) ||
+      (typeof parsedBody === "object" && parsedBody?.message) ||
       `ZBL HTTP error ${response.status} (${normalizedMethod} ${path})`;
 
     const error = new Error(message);
-    error.code = 'ZBL_HTTP_ERROR';
+    error.code = "ZBL_HTTP_ERROR";
     error.status = response.status;
     error.data = parsedBody;
     error.rawBody = rawBody;
@@ -69,6 +75,3 @@ export async function zblRequest(method, path, body = null) {
 
   return parsedBody;
 }
-
-/* const result = await zblRequest("GET", "/api/customers/profile");
-console.log("SUCCESS:", result); */

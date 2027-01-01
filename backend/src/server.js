@@ -4,6 +4,7 @@ import { env } from "./config/env.js";
 import { startEventWorker } from "./services/blockchain/event-worker.service.js";
 import { recoverEvents } from "./services/blockchain/event-recovery.service.js";
 import { startEventRecoveryWorker } from "./services/blockchain/event-recovery-worker.service.js";
+import { startBankReconciliationWorker } from "./services/zbl/bank-reconciliation-worker.service.js";
 
 let server;
 let isShuttingDown = false;
@@ -13,10 +14,11 @@ async function startServer() {
     await prisma.$connect();
 
     await recoverEvents({ recoverStale: true });
-    // Start proccing worker
+    // Start workers //
     startEventWorker();
-
+    // woker which runs perodiacly
     startEventRecoveryWorker();
+    startBankReconciliationWorker();
 
     server = app.listen(env.PORT, () => {
       console.log(`Raahva Pay API running on port ${env.PORT}`);

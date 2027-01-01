@@ -128,6 +128,8 @@ export async function initiateOffRampPayout(userId, quoteId) {
 
   const reference = `RAAHVA-OFFRAMP-${data.chainId}-${data.onChainQuoteId}`;
 
+  const linkedAccount = data.user.linkedBankAccount;
+
   // 3. Create or reuse the BankOperation
   const operation = await prisma.bankOperation.upsert({
     where: { idempotencyKey },
@@ -138,6 +140,7 @@ export async function initiateOffRampPayout(userId, quoteId) {
       idempotencyKey,
       zblReference: reference,
       amountPkr: data.pkrAmount,
+      destinationAccountNumber: linkedAccount.accountNumber,
     },
     update: {},
   });
@@ -208,6 +211,10 @@ export async function initiateOffRampPayout(userId, quoteId) {
         verified: true,
       };
     }
+    throw new AppError(
+      "Payout outcome is not yet confirmed. Reconciliation is pending.",
+      409,
+    );
   }
 
   // 5. Mark PROCESSING before contacting ZBL
@@ -215,9 +222,6 @@ export async function initiateOffRampPayout(userId, quoteId) {
     where: { id: operation.id },
     data: { status: "PROCESSING" },
   });
-
-  // 6. Request payout using the SAME reference
-  const linkedAccount = data.user.linkedBankAccount;
 
   await offRampPayout(
     linkedAccount.accountNumber,

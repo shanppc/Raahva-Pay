@@ -204,7 +204,12 @@ model BankOperation {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  paymentProof PaymentProof?
+  paymentProof             PaymentProof?
+  
+  destinationAccountNumber String?       @db.VarChar(50)
+  reconciliationAttempts Int       @default(0)
+  nextReconciliationAt   DateTime? @db.Timestamptz(3)
+  lastReconciliationError String?  @db.Text
 
   @@index([rampRequestId])
   @@index([status, createdAt])
