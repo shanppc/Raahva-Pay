@@ -246,6 +246,18 @@ model BlockchainOperation {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  // Identifies one logical operation and prevents duplicate submissions.
+  idempotencyKey String? @unique
+
+  // Transaction signing and recovery.
+  nonce          BigInt?
+  rawTransaction String? @db.Text
+
+  // Reconciliation scheduling.
+  reconciliationAttempts Int       @default(0)
+  nextReconciliationAt   DateTime? @db.Timestamptz(3)
+  lastReconciliationError String?  @db.Text
+
   @@unique([chainId, txHash])
   @@index([rampRequestId])
   @@index([chainId, status])

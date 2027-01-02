@@ -5,6 +5,7 @@ import { startEventWorker } from "./services/blockchain/event-worker.service.js"
 import { recoverEvents } from "./services/blockchain/event-recovery.service.js";
 import { startEventRecoveryWorker } from "./services/blockchain/event-recovery-worker.service.js";
 import { startBankReconciliationWorker } from "./services/zbl/bank-reconciliation-worker.service.js";
+import { startBlockchainReconciliationWorker } from "./services/blockchain/blockchain-reconciliation-worker.service.js";
 
 let server;
 let isShuttingDown = false;
@@ -19,6 +20,7 @@ async function startServer() {
     // woker which runs perodiacly
     startEventRecoveryWorker();
     startBankReconciliationWorker();
+    startBlockchainReconciliationWorker();
 
     server = app.listen(env.PORT, () => {
       console.log(`Raahva Pay API running on port ${env.PORT}`);
